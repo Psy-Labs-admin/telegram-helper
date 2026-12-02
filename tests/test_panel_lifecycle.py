@@ -2,6 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import time
@@ -92,3 +94,55 @@ class PanelLifecycleTests(unittest.TestCase):
             self.assertFalse(panel._request(self.session))
         self.assertEqual(connection.call_args_list, [])
         connection.close.assert_called_once()
+
+    def test_startup_failure_shows_only_exit_code(self):
+        from unittest.mock import MagicMock
+        child = MagicMock(returncode=1)
+        child.poll.return_value = 1
+        with patch.object(panel.subprocess, 'Popen', return_value=child) as spawn, \
+             patch.object(panel.time, 'sleep'):
+            with self.assertRaisesRegex(panel.PanelError, 'код 1') as error:
+                panel.ensure_running(self.layout)
+        self.assertNotIn('token', str(error.exception))
+        self.assertEqual(set(spawn.call_args.kwargs['env']), {'PATH', 'LANG', 'PYTHONPATH'})
+
+    def test_startup_timeout_is_distinct_from_process_exit(self):
+        from unittest.mock import MagicMock
+        child = MagicMock()
+        child.poll.return_value = None
+        with patch.object(panel.subprocess, 'Popen', return_value=child), \
+             patch.object(panel.time, 'monotonic', side_effect=[0, 13]), \
+             patch.object(panel, '_acquire'):
+            with self.assertRaisesRegex(panel.PanelError, '12 секунд'):
+                panel.ensure_running(self.layout)
+
+    def test_loopback_server_startup_does_not_resolve_hostname(self):
+        from tg_assistant import panel_server
+        store = Store(self.layout.data / 'messages.sqlite3')
+        store.require_selected_storage(999)
+        store.db.close()
+        with patch('socket.getfqdn', side_effect=AssertionError('Reverse DNS must not run')):
+            server = panel_server.make_server(self.layout.data / 'messages.sqlite3', 'synthetic-token-' * 4)
+        try:
+            self.assertEqual(server.server_name, '127.0.0.1')
+            self.assertEqual(server.server_port, server.server_address[1])
+        finally:
+            server.server_close()
+
+    def test_installed_panel_imports_in_scrubbed_environment(self):
+        probe = (
+            'import sys\n'
+            'try:\n'
+            ' from tg_assistant import panel, panel_server\n'
+            'except BaseException as error:\n'
+            ' print(type(error).__name__)\n'
+            ' sys.exit(1)\n'
+        )
+        # Keep the venv executable spelling. Resolving its symlink would launch
+        # base Python and lose the installation's site-packages.
+        result = subprocess.run([sys.executable, '-c', probe], cwd=self.tmp.name,
+                                env={'PATH': '/usr/bin:/bin', 'LANG': 'en_US.UTF-8'},
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, timeout=12)
+        self.assertEqual(result.returncode, 0,
+                         'Panel dependency import failed in scrubbed environment: ' + result.stdout.strip())

@@ -3,6 +3,7 @@ import json
 import re
 import secrets
 import sqlite3
+import socketserver
 import threading
 import time
 import unicodedata
@@ -119,6 +120,12 @@ def _state(store, timezone):
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+
+    def server_bind(self):
+        # This listener only accepts a numeric loopback address. HTTPServer's
+        # reverse DNS lookup can block startup on hosts without local PTR DNS.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):

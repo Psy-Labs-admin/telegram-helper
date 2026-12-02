@@ -27,6 +27,8 @@ class Store:
         Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.db = sqlite3.connect(path, timeout=30)
         self.db.row_factory = sqlite3.Row
+        from .retention import register_connection
+        register_connection(self.db)
         self.db.create_function('casefold',1,lambda s:(s or '').casefold())
         self.db.executescript('''
         PRAGMA journal_mode=WAL;
@@ -621,7 +623,6 @@ class Store:
         if name=='search_messages':
             if not query.strip():raise ValueError('query required')
             # Casefold in Python supports Russian consistently with stock SQLite.
-            self.db.create_function('casefold',1,lambda s:(s or '').casefold())
             tokens=re.findall(r'[^\W_]+',query.casefold())[:12]
             expression=' AND '.join('"'+t+'"*' for t in tokens)
             if expression:

@@ -26,8 +26,12 @@ def cutoff(store, now=None):
     return max(current - period * 3600, float(store.meta('retention_watermark', '0')))
 
 
+def register_connection(connection):
+    """Register the dynamic retention clock once, before any statements run."""
+    connection.create_function('retention_now', 0, lambda: time.time())
+
+
 def ensure_schema(store):
-    store.db.create_function('retention_now', 0, lambda: time.time())
     store.db.execute('CREATE TABLE IF NOT EXISTS retention_jobs(update_id INTEGER PRIMARY KEY,expires REAL NOT NULL)')
     effective = "MAX(retention_now()-CAST((SELECT value FROM meta WHERE key='retention_hours') AS REAL)*3600,CAST(COALESCE((SELECT value FROM meta WHERE key='retention_watermark'),'0') AS REAL))"
     for table in ('messages', 'transcripts'):

@@ -165,8 +165,10 @@ def ensure_running(layout):
             if candidate and candidate['build'] == build_id() and _request(candidate):
                 return candidate
             if child.poll() is not None:
-                break
-        raise PanelError('Не удалось запустить панель. Убедитесь, что бот настроен и его база существует.')
+                raise PanelError('Процесс панели завершился при запуске '
+                                 f'(код {child.returncode}). Повторите установку через install-macos.command.')
+        raise PanelError('Процесс панели не ответил на локальную проверку за 12 секунд. '
+                         'Повторите открытие панели.')
     finally:
         os.close(fd)
 

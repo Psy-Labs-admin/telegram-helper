@@ -32,6 +32,31 @@ class RetentionTests(unittest.TestCase):
     def enable(self):
         retention.ensure_policy(self.store, now=self.NOW)
 
+    def test_schema_reentry_with_active_clock_statement_preserves_trigger(self):
+        self.enable()
+        cursor = self.store.db.execute('SELECT retention_now() UNION ALL SELECT retention_now()')
+        self.assertEqual(cursor.fetchone()[0], self.NOW)
+        try:
+            retention.ensure_schema(self.store)
+            # The clock remains dynamic after schema checks and when time advances.
+            with patch('time.time', return_value=self.NOW + 10):
+                self.assertEqual(self.store.db.execute('SELECT retention_now()').fetchone()[0], self.NOW + 10)
+                self.assertFalse(self.save(9, self.NOW - 72 * 3600))
+                self.assertTrue(self.save(10, self.NOW + 10))
+        finally:
+            cursor.close()
+
+    def test_reopened_connection_registers_dynamic_retention_clock(self):
+        self.enable()
+        other = Store(Path(self.tmp.name) / 'synthetic.sqlite')
+        try:
+            self.assertEqual(other.db.execute('SELECT retention_now()').fetchone()[0], self.NOW)
+            other.db.execute('INSERT INTO messages(chat_id,id,date,text) VALUES(1,20,?,?)',
+                             (self.NOW - 72 * 3600 - 1, 'expired'))
+            self.assertIsNone(other.db.execute('SELECT id FROM messages WHERE id=20').fetchone())
+        finally:
+            other.db.close()
+
     def test_policy_opt_in_and_boundary(self):
         self.assertIsNone(retention.hours(self.store))
         self.assertTrue(self.save(1, 1))
