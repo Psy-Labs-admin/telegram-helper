@@ -1,0 +1,27 @@
+.env
+*.session
+__pycache__/
+.ipynb_checkpoints/
+.env.*
+!.env.example
+*.session-journal
+*.sqlite*
+*.db
+*.db-*
+*.key
+*.pem
+bot.json
+.venv/
+venv/
+.idea/
+.DS_Store
+amp/shared-cache/
+amp/shared-config/
+amp/run-*/
+login-qr.png
+build/
+dist/
+*.egg-info/
+
+# Password-encrypted local credential archives
+*.vault

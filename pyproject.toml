@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "telegram-reader"
+version = "0.1.0"
+description = "Selected Telegram archive with owner-approved GLM analysis"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+dependencies = ["telethon>=1.44,<2", "requests>=2.31", "cryptography>=46"]
+
+[project.optional-dependencies]
+qr = ["qrcode[pil]>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tg_assistant = ["plugins/*.js", "panel_static/*.html", "panel_static/*.css", "panel_static/*.js"]
